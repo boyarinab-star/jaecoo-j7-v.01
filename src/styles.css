@@ -1,6 +1,6 @@
 :root {
-  color: #1d2430;
-  background: #eef1f5;
+  color: #222222;
+  background: #e5e5e5;
   font-family:
     Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
     sans-serif;
@@ -15,14 +15,14 @@ body {
   margin: 0;
   min-width: 820px;
   min-height: 620px;
-  background: #eef1f5;
+  background: #e5e5e5;
 }
 
 button {
-  border: 1px solid #bac3cf;
+  border: 1px solid #b5b5b5;
   border-radius: 6px;
-  background: #ffffff;
-  color: #1d2430;
+  background: #f5f5f5;
+  color: #222222;
   cursor: pointer;
   font: inherit;
   font-weight: 650;
@@ -31,21 +31,21 @@ button {
 }
 
 button:hover:not(:disabled) {
-  border-color: #64748b;
-  background: #f8fafc;
+  border-color: #666666;
+  background: #ebebeb;
 }
 
 button:disabled {
   cursor: not-allowed;
-  opacity: 0.55;
+  opacity: 0.5;
 }
 
 select {
   appearance: none;
   background: #ffffff;
-  border: 1px solid #bac3cf;
+  border: 1px solid #b5b5b5;
   border-radius: 6px;
-  color: #1d2430;
+  color: #222222;
   font: inherit;
   min-height: 42px;
   padding: 0 12px;
@@ -75,16 +75,17 @@ p {
 h1 {
   font-size: 28px;
   font-weight: 760;
+  color: #1a1a1a;
 }
 
 .topbar p {
-  color: #5c6777;
+  color: #595959;
   margin-top: 6px;
 }
 
 .status {
   align-items: center;
-  border: 1px solid #d2d9e3;
+  border: 1px solid #bdbdbd;
   border-radius: 6px;
   display: inline-flex;
   font-weight: 700;
@@ -94,22 +95,22 @@ h1 {
 }
 
 .status.ok {
-  background: #e7f7ee;
-  border-color: #93d6ac;
-  color: #176235;
+  background: #dcdcdc;
+  border-color: #737373;
+  color: #1f1f1f;
 }
 
 .status.warn {
-  background: #fff4db;
-  border-color: #e4bd65;
-  color: #74520e;
+  background: #efefef;
+  border-color: #a6a6a6;
+  color: #525252;
 }
 
 .notice {
-  background: #eef5ff;
-  border: 1px solid #b9d1ff;
+  background: #f0f0f0;
+  border: 1px solid #c7c7c7;
   border-radius: 8px;
-  color: #24406e;
+  color: #333333;
   font-size: 14px;
   line-height: 1.5;
   padding: 14px 16px;
@@ -129,25 +130,25 @@ h1 {
 }
 
 .primary {
-  background: #255aef;
-  border-color: #255aef;
+  background: #404040;
+  border-color: #404040;
   color: #ffffff;
 }
 
 .primary:hover:not(:disabled) {
-  background: #1f4fd6;
-  border-color: #1f4fd6;
+  background: #2b2b2b;
+  border-color: #2b2b2b;
 }
 
 .danger {
-  background: #b42318;
-  border-color: #b42318;
+  background: #616161;
+  border-color: #616161;
   color: #ffffff;
 }
 
 .danger:hover:not(:disabled) {
-  background: #971d14;
-  border-color: #971d14;
+  background: #474747;
+  border-color: #474747;
 }
 
 .device-panel {
@@ -155,19 +156,19 @@ h1 {
   gap: 1px;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   overflow: hidden;
-  border: 1px solid #d2d9e3;
+  border: 1px solid #c7c7c7;
   border-radius: 8px;
-  background: #d2d9e3;
+  background: #c7c7c7;
 }
 
 .device-panel div {
-  background: #ffffff;
+  background: #f7f7f7;
   min-width: 0;
   padding: 14px;
 }
 
 .device-panel span {
-  color: #6d7785;
+  color: #666666;
   display: block;
   font-size: 12px;
   font-weight: 700;
@@ -178,13 +179,14 @@ h1 {
 .device-panel strong {
   display: block;
   font-size: 14px;
+  color: #1f1f1f;
   overflow-wrap: anywhere;
 }
 
 .drop-zone {
   align-items: center;
-  background: #ffffff;
-  border: 2px dashed #9aa7b7;
+  background: #f7f7f7;
+  border: 2px dashed #999999;
   border-radius: 8px;
   cursor: pointer;
   display: flex;
@@ -197,8 +199,8 @@ h1 {
 }
 
 .drop-zone.over {
-  background: #eef5ff;
-  border-color: #255aef;
+  background: #e6e6e6;
+  border-color: #404040;
 }
 
 .drop-zone.busy {
@@ -207,7 +209,7 @@ h1 {
 
 .drop-icon {
   align-items: center;
-  background: #1d2430;
+  background: #333333;
   border-radius: 8px;
   color: #ffffff;
   display: flex;
@@ -221,16 +223,17 @@ h1 {
 .drop-zone h2 {
   font-size: 24px;
   margin-bottom: 8px;
+  color: #1f1f1f;
 }
 
 .drop-zone p {
-  color: #596679;
+  color: #595959;
   overflow-wrap: anywhere;
 }
 
 .app-manager {
-  background: #ffffff;
-  border: 1px solid #d2d9e3;
+  background: #f7f7f7;
+  border: 1px solid #c7c7c7;
   border-radius: 8px;
   display: grid;
   gap: 14px;
@@ -250,6 +253,7 @@ h1 {
 
 .app-manager h2 {
   font-size: 18px;
+  color: #1f1f1f;
 }
 
 .app-manager-controls select {
@@ -258,18 +262,19 @@ h1 {
 }
 
 .log-panel {
-  background: #101722;
+  background: #1c1c1c;
   border-radius: 8px;
-  color: #dce6f2;
+  color: #d9d9d9;
   min-height: 230px;
   overflow: hidden;
 }
 
 .log-title {
-  background: #172233;
-  border-bottom: 1px solid #26364c;
+  background: #262626;
+  border-bottom: 1px solid #383838;
   font-weight: 760;
   padding: 12px 14px;
+  color: #ebebeb;
 }
 
 #log {
@@ -288,7 +293,8 @@ h1 {
 }
 
 .log-row.warn {
-  color: #ffd27d;
+  color: #a6a6a6;
+  font-style: italic;
 }
 
 @media (max-width: 900px) {
