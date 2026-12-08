@@ -23,7 +23,6 @@ type PickedApk = {
   size: number;
 };
 
-// На телефоне ГУ подключается по USB через OTG, а APK выбирается в памяти телефона.
 const isAndroid = /android/i.test(navigator.userAgent);
 
 type InstallResult = {
@@ -49,30 +48,23 @@ app.innerHTML = `
   <section class="shell">
     <header class="topbar">
       <div>
-        <h1>DesaySV APK Installer</h1>
-        <p>${isAndroid ? "Установка APK на Tenet T8 / Chery DesaySV с телефона по USB" : "Установка APK на Tenet T8 / Chery DesaySV через ADB"}</p>
+        <h1>Jaecoo J7 / DesaySV Unlocker</h1>
+        <p>${isAndroid ? "Установка APK и выдача прав на ГУ по USB OTG" : "Установка APK и массовая выдача прав на ГУ через ADB"}</p>
       </div>
       <div class="status" id="deviceStatus">Проверка ADB...</div>
     </header>
 
     <section class="notice">
-      <strong>При установке приложению сразу выдаются ВСЕ права.</strong>
-      Доступ к файлам, работа поверх других окон, установка приложений, работа в фоне без
-      ограничений экономии батареи, VPN, уведомления, геолокация и фиктивные местоположения
-      (шеринг GPS). В машине выдать их через настройки нельзя, поэтому они выдаются пакетом,
-      и Android не отзовёт их со временем.
-      <br />
-      Если приложение уже установлено и ему не хватает прав — выберите его в списке ниже и
-      нажмите «Выдать все права».
+      <strong>При установке или нажатии «Выдать права ВСЕМ» применяются расширенные разрешения.</strong>
+      Включается флаг интеграции DesaySV, выдаются runtime-права (--user 0), системные AppOps (--uid),
+      доступ поверх окон, работа в фоне без ограничений, VPN, геолокация и отключается авто-отзыв.
     </section>
 
     ${isAndroid ? `
     <section class="notice">
       <strong>Подключение ГУ к телефону.</strong>
-      Кабель USB A–A от ГУ и переходник OTG USB A → USB-C в телефон — тот же кабель, что для
-      компьютера. Обычный кабель от зарядки USB-C → USB-A не подойдёт: с ним телефон не станет
-      ведущим. При первом подключении разрешите телефону доступ к USB-устройству, а на экране ГУ —
-      отладку по USB («Всегда разрешать»).
+      Кабель USB A–A от ГУ и переходник OTG USB A → USB-C в телефон. При первом подключении разрешите
+      телефону доступ к USB-устройству, а на экране ГУ — отладку по USB («Всегда разрешать»).
     </section>` : ""}
 
     <section class="toolbar">
@@ -92,7 +84,7 @@ app.innerHTML = `
 
     <section class="actions">
       <button id="installNormalApk" class="primary" type="button" disabled>Установить приложение и выдать все права</button>
-      <button id="installCarApk" class="danger" type="button" disabled>Установить приложение с правом управления авто (вам это скорее всего не надо)</button>
+      <button id="installCarApk" class="danger" type="button" disabled>Установить с правом управления авто (Device Owner)</button>
     </section>
 
     <section class="app-manager">
@@ -104,7 +96,8 @@ app.innerHTML = `
         <select id="packageSelect" aria-label="Выбор приложения">
           <option value="">Список не загружен</option>
         </select>
-        <button id="grantAllApp" class="primary" type="button" disabled>Выдать все права</button>
+        <button id="grantAllApp" class="primary" type="button" disabled>Выдать права выбранному</button>
+        <button id="grantAllAppsBatch" class="primary" type="button" disabled>Выдать права ВСЕМ</button>
         <button id="uninstallApp" class="danger" type="button" disabled>Удалить выбранное</button>
       </div>
     </section>
@@ -122,6 +115,7 @@ const installNormalApkButton = document.querySelector<HTMLButtonElement>("#insta
 const installCarApkButton = document.querySelector<HTMLButtonElement>("#installCarApk")!;
 const loadAppsButton = document.querySelector<HTMLButtonElement>("#loadApps")!;
 const grantAllAppButton = document.querySelector<HTMLButtonElement>("#grantAllApp")!;
+const grantAllAppsBatchButton = document.querySelector<HTMLButtonElement>("#grantAllAppsBatch")!;
 const uninstallAppButton = document.querySelector<HTMLButtonElement>("#uninstallApp")!;
 const packageSelect = document.querySelector<HTMLSelectElement>("#packageSelect")!;
 const dropZone = document.querySelector<HTMLElement>("#dropZone")!;
@@ -137,6 +131,7 @@ function render() {
   installCarApkButton.disabled = busy || !selectedApk;
   loadAppsButton.disabled = busy;
   grantAllAppButton.disabled = busy || !selectedPackage;
+  grantAllAppsBatchButton.disabled = busy || uninstallablePackages.length === 0;
   uninstallAppButton.disabled = busy || !selectedPackage;
   dropZone.classList.toggle("busy", busy);
   renderPackageOptions();
@@ -235,6 +230,22 @@ grantAllAppButton.addEventListener("click", () => {
   });
 });
 
+grantAllAppsBatchButton.addEventListener("click", () => {
+  if (uninstallablePackages.length === 0) {
+    return;
+  }
+
+  if (!window.confirm(`Выдать все права ВСЕМ найденным приложениям (${uninstallablePackages.length} шт.)?`)) {
+    return;
+  }
+
+  runBusy(async () => {
+    addStep("info", `Запускаю массовую выдачу прав (${uninstallablePackages.length} приложений)...`);
+    const result = await invoke<Step[]>("grant_all_apps_permissions");
+    addSteps(result);
+  });
+});
+
 uninstallAppButton.addEventListener("click", () => {
   const packageName = selectedPackage;
   if (!packageName) {
@@ -275,97 +286,3 @@ pickApkButton.addEventListener("click", () => {
     if (typeof picked === "string") {
       selectedApk = picked;
       selectedApkLabel = picked;
-      addStep("info", `Выбран APK: ${picked}`);
-    }
-  });
-});
-
-installNormalApkButton.addEventListener("click", () => installSelectedApk(false));
-
-installCarApkButton.addEventListener("click", () => {
-  const confirmed = window.confirm(
-    "Этот режим может сделать приложение Device Owner, очистить данные Bluetooth и выдать расширенные ADB-права. Продолжить?"
-  );
-  if (confirmed) {
-    installSelectedApk(true);
-  }
-});
-
-function installSelectedApk(carManagement: boolean) {
-  if (!selectedApk) {
-    return;
-  }
-
-  runBusy(async () => {
-    const mode = carManagement ? "с правом управления авто" : "обычного приложения";
-    addStep("info", `Начинаю установку APK в режиме: ${mode}`);
-    addStep("info", "После копирования APK ожидание ответа Android может занять до 120 секунд.");
-    const result = await invoke<InstallResult>("install_apk", {
-      apkPath: selectedApk,
-      carManagement
-    });
-    addSteps(result.steps);
-    addStep("info", `Готово: ${result.package_name}`);
-    await refreshDevice();
-  });
-}
-
-dropZone.addEventListener("click", () => pickApkButton.click());
-
-if (!isAndroid) getCurrentWebview().onDragDropEvent((event) => {
-  if (event.payload.type === "over") {
-    dropZone.classList.add("over");
-  } else if (event.payload.type === "drop") {
-    dropZone.classList.remove("over");
-    const apk = event.payload.paths.find((path) => path.toLowerCase().endsWith(".apk"));
-    if (apk) {
-      selectedApk = apk;
-      selectedApkLabel = apk;
-      addStep("info", `APK принят: ${apk}`);
-      render();
-    } else {
-      addStep("warn", "Перетащенный файл не похож на APK");
-    }
-  } else {
-    dropZone.classList.remove("over");
-  }
-});
-
-function formatSize(bytes: number): string {
-  if (bytes >= 1024 * 1024) {
-    return `${(bytes / 1024 / 1024).toFixed(1)} МБ`;
-  }
-  return `${Math.max(1, Math.round(bytes / 1024))} КБ`;
-}
-
-function escapeHtml(value: string): string {
-  return value
-    // replace с /g, а не replaceAll: старый Android WebView (Chrome < 85) replaceAll не знает.
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#039;");
-}
-
-function renderPackageOptions() {
-  if (uninstallablePackages.length === 0) {
-    packageSelect.innerHTML = `<option value="">Список не загружен</option>`;
-    return;
-  }
-
-  if (!selectedPackage || !uninstallablePackages.includes(selectedPackage)) {
-    selectedPackage = uninstallablePackages[0];
-  }
-
-  packageSelect.innerHTML = uninstallablePackages
-    .map((packageName) => {
-      const selected = packageName === selectedPackage ? " selected" : "";
-      return `<option value="${escapeHtml(packageName)}"${selected}>${escapeHtml(packageName)}</option>`;
-    })
-    .join("");
-}
-
-document.body.classList.toggle("mobile", isAndroid);
-refreshDevice();
-render();
