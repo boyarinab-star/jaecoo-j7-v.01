@@ -111,7 +111,7 @@ impl WorkLog {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let builder = tauri::Builder::default()
+     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init());
     #[cfg(target_os = "android")]
@@ -122,6 +122,7 @@ pub fn run() {
             check_device,
             install_apk,
             grant_all_permissions,
+            grant_all_apps_permissions,
             list_uninstallable_packages,
             uninstall_package,
             pick_apk_mobile
@@ -178,8 +179,8 @@ fn install_apk_inner(
     }
 
     let adb = transport::connect(app)?;
-    if car_management {
-        apply_vehicle_preinstall(&adb, log);
+    // Включаем разблокировку интеграции DesaySV/Jaecoo всегда при установке
+    apply_vehicle_preinstall(&adb, log);
     }
 
     let package_before = list_packages(&adb)?;
@@ -321,7 +322,40 @@ fn grant_all_permissions(app: AppHandle, package_name: String) -> Result<Vec<Ste
     }
 
     let mut log = WorkLog::new();
+    apply_vehicle_preinstall(&adb, &mut log);
     grant_all_permissions_inner(&adb, &package_name, &mut log)?;
+    Ok(log.steps)
+}
+
+#[tauri::command(async)]
+fn grant_all_apps_permissions(app: AppHandle) -> Result<Vec<Step>> {
+    let adb = transport::connect(&app)?;
+    let output = run_adb_checked(&adb, ["shell", "pm", "list", "packages", "-3"])?;
+    let mut packages: Vec<String> = output
+        .stdout
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("package:").map(str::to_string))
+        .filter(|package| is_safe_package_name(package))
+        .collect();
+    packages.sort();
+
+    let mut log = WorkLog::new();
+    if packages.is_empty() {
+        log.warn("Сторонние приложения на ГУ не найдены.");
+        return Ok(log.steps);
+    }
+
+    apply_vehicle_preinstall(&adb, &mut log);
+    log.info(format!(
+        "Начинаю массовую выдачу прав для {} приложений",
+        packages.len()
+    ));
+
+    for package_name in packages {
+        grant_all_permissions_inner(&adb, &package_name, &mut log)?;
+    }
+
+    log.info("=== МАССОВАЯ ВЫДАЧА ПРАВ ЗАВЕРШЕНА ===");
     Ok(log.steps)
 }
 
@@ -363,7 +397,6 @@ fn uninstall_package(app: AppHandle, package_name: String) -> Result<Vec<Step>> 
     Ok(log.steps)
 }
 
-// Сколько раз перевыдаём право на фиктивные местоположения, пока установка доезжает
 const MOCK_LOCATION_ATTEMPTS: usize = 4;
 
 fn grant_manifest_permissions(
@@ -371,40 +404,62 @@ fn grant_manifest_permissions(
     package_name: &str,
     log: &mut WorkLog,
 ) -> Result<()> {
-    log.info("Выдаю runtime permissions из manifest");
+    log.info("Выдаю runtime permissions из manifest (--user 0)");
+    let mut granted = 0;
     for permission in requested_permissions(adb, package_name)? {
         let output = run_adb(
             adb,
-            ["shell", "pm", "grant", package_name, permission.as_str()],
+            [
+                "shell",
+                "pm",
+                "grant",
+                "--user",
+                "0",
+                package_name,
+                permission.as_str(),
+            ],
         )?;
-        if output.success {
-            log.info(format!("permission: {permission}"));
+        let err_text = format!("{}{}", output.stdout, output.stderr);
+        if output.success
+            && !err_text.contains("Exception")
+            && !err_text.contains("not a changeable")
+        {
+            granted += 1;
         }
     }
+    log.info(format!("Выдано runtime-прав из манифеста: {granted}"));
 
     Ok(())
 }
 
-/// Отказ appops — это норма: часть операций не существует на конкретной версии Android,
-/// часть неприменима к приложению. Поэтому в журнал пишем только то, что реально выдалось.
 fn set_appops(adb: &AdbTarget, package_name: &str, ops: &[&str], log: &mut WorkLog) -> Result<()> {
     for &op in ops {
-        let output = run_adb(adb, ["shell", "appops", "set", package_name, op, "allow"])?;
-        if output.success {
+        let out_uid = run_adb(
+            adb,
+            ["shell", "cmd", "appops", "set", "--uid", package_name, op, "allow"],
+        )?;
+        let out_usr = run_adb(
+            adb,
+            ["shell", "appops", "set", "--user", "0", package_name, op, "allow"],
+        )?;
+
+        let combined = format!(
+            "{}{}{}{}",
+            out_uid.stdout, out_uid.stderr, out_usr.stdout, out_usr.stderr
+        );
+        if !combined.contains("Error")
+            && !combined.contains("Exception")
+            && !combined.contains("Unknown")
+        {
             log.info(format!("appop: {op}=allow"));
+        } else {
+            log.warn(format!("appop {op} отклонен: {}", combined.trim()));
         }
     }
 
     Ok(())
 }
 
-/// Право на фиктивные местоположения проверяем отдельно: без него шеринг GPS молча не
-/// работает, а на ГУ выдать его руками негде — в прошивке нет пункта developer options.
-/// Раньше отказ appops не был виден вообще: код возврата adb shell об этом не говорит,
-/// и «нет права» всплывало уже в машине.
-/// Установка большого APK доезжает асинхронно, и appop, выданный на недоустановленный
-/// пакет, теряется молча: adb shell об этом не сообщает никак. Поэтому здесь читаем
-/// фактическое состояние и повторяем выдачу, пока оно не станет allow.
 fn verify_mock_location(adb: &AdbTarget, package_name: &str, log: &mut WorkLog) -> Result<()> {
     let mut mock_state = String::new();
     for attempt in 0..MOCK_LOCATION_ATTEMPTS {
@@ -414,8 +469,10 @@ fn verify_mock_location(adb: &AdbTarget, package_name: &str, log: &mut WorkLog) 
                 adb,
                 [
                     "shell",
+                    "cmd",
                     "appops",
                     "set",
+                    "--uid",
                     package_name,
                     "android:mock_location",
                     "allow",
@@ -441,50 +498,39 @@ fn verify_mock_location(adb: &AdbTarget, package_name: &str, log: &mut WorkLog) 
     }
 
     log.warn(format!(
-        "Фиктивные местоположения НЕ разрешены ({}) — шеринг GPS работать не будет. \
-         Выдайте вручную: adb shell appops set {package_name} android:mock_location allow",
+        "Фиктивные местоположения НЕ разрешены ({}) — шеринг GPS работать не будет.",
         mock_state.trim()
     ));
 
     Ok(())
 }
 
-// Полный набор appops для кнопки «Выдать все права»: людям проще выдать сразу всё, чем
-// разбираться, что именно нужно конкретному приложению (Рустор, Стрелка, VPN, HUD speed),
-// а на ГУ соответствующих пунктов в настройках нет.
 const ALL_APPOPS: &[&str] = &[
-    // Хранилище
     "MANAGE_EXTERNAL_STORAGE",
     "LEGACY_STORAGE",
     "READ_EXTERNAL_STORAGE",
     "WRITE_EXTERNAL_STORAGE",
-    // Поверх других приложений / системные настройки
     "SYSTEM_ALERT_WINDOW",
     "WRITE_SETTINGS",
-    // Установка приложений (нужно Рустору и др. сторонним магазинам)
     "REQUEST_INSTALL_PACKAGES",
-    // Работа в фоне без ограничений
     "RUN_IN_BACKGROUND",
     "RUN_ANY_IN_BACKGROUND",
     "START_FOREGROUND",
     "INSTANT_APP_START_FOREGROUND",
     "WAKE_LOCK",
-    // Уведомления / статистика использования
     "POST_NOTIFICATION",
     "ACCESS_NOTIFICATIONS",
     "GET_USAGE_STATS",
-    // Будильники и точное время
     "SCHEDULE_EXACT_ALARM",
     "USE_EXACT_ALARM",
-    // Экран
     "TURN_SCREEN_ON",
     "PICTURE_IN_PICTURE",
-    // VPN
     "ACTIVATE_VPN",
     "ACTIVATE_PLATFORM_VPN",
-    // Геолокация и фиктивные местоположения (шеринг GPS)
     "COARSE_LOCATION",
     "FINE_LOCATION",
+    "MONITOR_LOCATION",
+    "MONITOR_HIGH_POWER_LOCATION",
     "android:mock_location",
 ];
 
@@ -496,11 +542,9 @@ fn grant_all_permissions_inner(
     log.info(format!("Выдаю все права: {package_name}"));
     grant_manifest_permissions(adb, package_name, log)?;
 
-    log.info("Выставляю полный набор appops (фон, установка, VPN, экран, геолокация)");
+    log.info("Выставляю полный набор appops (--uid и --user 0)");
     set_appops(adb, package_name, ALL_APPOPS, log)?;
 
-    // Android сам отзывает права у приложений, которыми давно не пользовались. На ГУ это
-    // выглядит так, будто через пару недель всё «сломалось» само — выключаем авто-отзыв.
     let auto_revoke = run_adb(
         adb,
         [
@@ -508,6 +552,7 @@ fn grant_all_permissions_inner(
             "cmd",
             "appops",
             "set",
+            "--uid",
             package_name,
             "AUTO_REVOKE_PERMISSIONS_IF_UNUSED",
             "ignore",
@@ -517,7 +562,6 @@ fn grant_all_permissions_inner(
         log.info("Авто-отзыв неиспользуемых прав отключён");
     }
 
-    // Без этого система душит фоновую работу — рвутся VPN и фоновая навигация.
     log.info("Исключаю из ограничений экономии батареи");
     let whitelist_package = format!("+{package_name}");
     run_adb_optional(
@@ -532,8 +576,6 @@ fn grant_all_permissions_inner(
         log,
     );
 
-    // Доступ к уведомлениям выдаётся не appops, а отдельным списком слушателей, и только
-    // если приложение объявляет NotificationListenerService.
     let listeners = notification_listener_candidates(adb, package_name)?;
     if !listeners.is_empty() {
         log.info("Разрешаю доступ к уведомлениям");
@@ -558,8 +600,9 @@ fn grant_all_permissions_inner(
 }
 
 fn apply_vehicle_preinstall(adb: &AdbTarget, log: &mut WorkLog) {
-    log.info("Applying vehicle integration pre-install flag");
+    log.info("Включаю флаг интеграции DesaySV (persist.sys.sv.isl=true)");
     run_adb_optional(adb, ["shell", "setprop", "persist.sys.sv.isl", "true"], log);
+}
 }
 
 fn apply_vehicle_management_inner(
