@@ -284,5 +284,98 @@ pickApkButton.addEventListener("click", () => {
     });
 
     if (typeof picked === "string") {
-      selectedApk = picked;
+    selectedApk = picked;
       selectedApkLabel = picked;
+      addStep("info", `Выбран APK: ${picked}`);
+    }
+  });
+});
+
+installNormalApkButton.addEventListener("click", () => installSelectedApk(false));
+
+installCarApkButton.addEventListener("click", () => {
+  const confirmed = window.confirm(
+    "Этот режим может сделать приложение Device Owner, очистить данные Bluetooth и выдать расширенные ADB-права. Продолжить?"
+  );
+  if (confirmed) {
+    installSelectedApk(true);
+  }
+});
+
+function installSelectedApk(carManagement: boolean) {
+  if (!selectedApk) {
+    return;
+  }
+
+  runBusy(async () => {
+    const mode = carManagement ? "с правом управления авто" : "обычного приложения";
+    addStep("info", `Начинаю установку APK в режиме: ${mode}`);
+    addStep("info", "После копирования APK ожидание ответа Android может занять до 120 секунд.");
+    const result = await invoke<InstallResult>("install_apk", {
+      apkPath: selectedApk,
+      carManagement
+    });
+    addSteps(result.steps);
+    addStep("info", `Готово: ${result.package_name}`);
+    await refreshDevice();
+  });
+}
+
+dropZone.addEventListener("click", () => pickApkButton.click());
+
+if (!isAndroid) getCurrentWebview().onDragDropEvent((event) => {
+  if (event.payload.type === "over") {
+    dropZone.classList.add("over");
+  } else if (event.payload.type === "drop") {
+    dropZone.classList.remove("over");
+    const apk = event.payload.paths.find((path) => path.toLowerCase().endsWith(".apk"));
+    if (apk) {
+      selectedApk = apk;
+      selectedApkLabel = apk;
+      addStep("info", `APK принят: ${apk}`);
+      render();
+    } else {
+      addStep("warn", "Перетащенный файл не похож на APK");
+    }
+  } else {
+    dropZone.classList.remove("over");
+  }
+});
+
+function formatSize(bytes: number): string {
+  if (bytes >= 1024 * 1024) {
+    return `${(bytes / 1024 / 1024).toFixed(1)} МБ`;
+  }
+  return `${Math.max(1, Math.round(bytes / 1024))} КБ`;
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function renderPackageOptions() {
+  if (uninstallablePackages.length === 0) {
+    packageSelect.innerHTML = `<option value="">Список не загружен</option>`;
+    return;
+  }
+
+  if (!selectedPackage || !uninstallablePackages.includes(selectedPackage)) {
+    selectedPackage = uninstallablePackages[0];
+  }
+
+  packageSelect.innerHTML = uninstallablePackages
+    .map((packageName) => {
+      const selected = packageName === selectedPackage ? " selected" : "";
+      return `<option value="${escapeHtml(packageName)}"${selected}>${escapeHtml(packageName)}</option>`;
+    })
+    .join("");
+}
+
+document.body.classList.toggle("mobile", isAndroid);
+refreshDevice();
+render(); 
