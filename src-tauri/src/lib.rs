@@ -602,7 +602,6 @@ fn apply_vehicle_preinstall(adb: &AdbTarget, log: &mut WorkLog) {
     log.info("Включаю флаг интеграции DesaySV (persist.sys.sv.isl=true)");
     run_adb_optional(adb, ["shell", "setprop", "persist.sys.sv.isl", "true"], log);
 }
-}
 
 fn apply_vehicle_management_inner(
     adb: &AdbTarget,
