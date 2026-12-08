@@ -181,8 +181,7 @@ fn install_apk_inner(
     let adb = transport::connect(app)?;
     // Включаем разблокировку интеграции DesaySV/Jaecoo всегда при установке
     apply_vehicle_preinstall(&adb, log);
-    }
-
+    
     let package_before = list_packages(&adb)?;
     let package_hint = apk_package_name(&apk_path).ok();
 
