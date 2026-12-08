@@ -575,7 +575,7 @@ fn grant_all_permissions_inner(
         log,
     );
 
-    let listeners = notification_listener_candidates(adb, package_name)?;
+let listeners = notification_listener_candidates(adb, package_name)?;
     if !listeners.is_empty() {
         log.info("Разрешаю доступ к уведомлениям");
         for component in listeners {
@@ -593,14 +593,148 @@ fn grant_all_permissions_inner(
         }
     }
 
+    let acc_services = accessibility_service_candidates(adb, package_name)?;
+    if !acc_services.is_empty() {
+        log.info("Включаю Специальные возможности (Accessibility)");
+        let current = run_adb(
+            adb,
+            [
+                "shell",
+                "settings",
+                "get",
+                "secure",
+                "enabled_accessibility_services",
+            ],
+        )?
+        .stdout
+        .trim()
+        .to_string();
+
+        let mut active: Vec<String> = if current.is_empty() || current == "null" {
+            Vec::new()
+        } else {
+            current.split(':').map(str::to_string).collect()
+        };
+
+        for service in acc_services {
+            if !active.iter().any(|s| s == &service) {
+                active.push(service.clone());
+                log.info(format!("accessibility: {service}"));
+            }
+        }
+
+        let joined = active.join(":");
+        run_adb_optional(
+            adb,
+            [
+                "shell",
+                "settings",
+                "put",
+                "secure",
+                "enabled_accessibility_services",
+                joined.as_str(),
+            ],
+            log,
+        );
+        run_adb_optional(
+            adb,
+            [
+                "shell",
+                "settings",
+                "put",
+                "secure",
+                "accessibility_enabled",
+                "1",
+            ],
+            log,
+        );
+    }
+
     verify_mock_location(adb, package_name, log)?;
     log.info(format!("Все права выданы: {package_name}"));
     Ok(())
 }
 
+fn accessibility_service_candidates(adb: &AdbTarget, package_name: &str) -> Result<Vec<String>> {
+    let mut candidates = Vec::new();
+    let query = run_adb(
+        adb,
+        [
+            "shell",
+            "cmd",
+            "package",
+            "query-services",
+            "-a",
+            "android.accessibilityservice.AccessibilityService",
+            package_name,
+        ],
+    )?;
+    if query.success {
+        extract_component_candidates(package_name, &query.stdout, &mut candidates);
+    }
+
+    let dump = run_adb(adb, ["shell", "dumpsys", "package", package_name])?;
+    if dump.success {
+        let lines: Vec<&str> = dump.stdout.lines().collect();
+        for (index, line) in lines.iter().enumerate() {
+            if line.contains("android.accessibilityservice.AccessibilityService")
+                || line.contains("android.permission.BIND_ACCESSIBILITY_SERVICE")
+            {
+                let start = index.saturating_sub(6);
+                let end = (index + 7).min(lines.len());
+                extract_component_candidates(
+                    package_name,
+                    &lines[start..end].join("\n"),
+                    &mut candidates,
+                );
+            }
+        }
+    }
+
+    Ok(candidates)
+}
+
 fn apply_vehicle_preinstall(adb: &AdbTarget, log: &mut WorkLog) {
-    log.info("Включаю флаг интеграции DesaySV (persist.sys.sv.isl=true)");
+    log.info("Включаю флаг интеграции DesaySV и глобальные настройки установки");
     run_adb_optional(adb, ["shell", "setprop", "persist.sys.sv.isl", "true"], log);
+    run_adb_optional(
+        adb,
+        [
+            "shell",
+            "settings",
+            "put",
+            "secure",
+            "install_non_market_apps",
+            "1",
+        ],
+        log,
+    );
+    run_adb_optional(
+        adb,
+        [
+            "shell",
+            "settings",
+            "put",
+            "global",
+            "install_non_market_apps",
+            "1",
+        ],
+        log,
+    );
+
+    if let Ok(low_ram) = run_adb(adb, ["shell", "getprop", "ro.config.low_ram"]) {
+        if low_ram.stdout.trim() == "true" {
+            log.warn("ВНИМАНИЕ: В прошивке ГУ включен режим ro.config.low_ram=true (Android системно блокирует окна поверх других приложений).");
+        }
+    }
+    if let Ok(user_dump) = run_adb(adb, ["shell", "dumpsys", "user"]) {
+        for line in user_dump.stdout.lines() {
+            let trimmed = line.trim();
+            if trimmed.contains("no_install") || trimmed.contains("no_system_alert") {
+                log.warn(format!("Системный запрет прошивки: {trimmed}"));
+            }
+        }
+    }
 }
 
 fn apply_vehicle_management_inner(
