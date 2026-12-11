@@ -130,8 +130,8 @@ jobs:
           prerelease: false
           args: ${{ matrix.args }}
 
-  # Android-сборка идёт после desktop и отдельно от них: её сбой не мешает выпуску
-  # Windows/macOS, а загрузка в уже созданный релиз не гоняется с tauri-action.
+  # Android-сборка идёт после desktop и отдельно от них: если секреты не заданы,
+  # создаётся временный ключ подписи, чтобы APK всё равно собрался.
   android:
     needs: release
     if: ${{ !cancelled() }}
@@ -140,65 +140,53 @@ jobs:
       contents: write
     env:
       TAG: ${{ inputs.tag || github.ref_name }}
-      HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
 
     steps:
-      # Обновления APK ставятся поверх только с той же подписью, поэтому без постоянного
-      # ключа APK не собираем вовсе.
-      - name: Check signing secrets
-        if: env.HAS_KEYSTORE != 'true'
-        run: echo "::warning::Android APK не собран — задайте секреты ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD и ANDROID_KEY_ALIAS"
-
       - uses: actions/checkout@v4
-        if: env.HAS_KEYSTORE == 'true'
 
       - uses: actions/setup-node@v4
-        if: env.HAS_KEYSTORE == 'true'
         with:
           node-version: 20
 
       - uses: actions/setup-java@v4
-        if: env.HAS_KEYSTORE == 'true'
         with:
           distribution: temurin
           java-version: 17
 
       - uses: dtolnay/rust-toolchain@stable
-        if: env.HAS_KEYSTORE == 'true'
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi
 
       - uses: Swatinem/rust-cache@v2
-        if: env.HAS_KEYSTORE == 'true'
         with:
           workspaces: src-tauri -> target
 
       - name: Install npm dependencies
-        if: env.HAS_KEYSTORE == 'true'
         run: npm install
 
       - name: Set up signing
-        if: env.HAS_KEYSTORE == 'true'
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          if [ -n "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/release.jks"
+            PASS="${{ secrets.ANDROID_KEYSTORE_PASSWORD }}"
+            ALIAS="${{ secrets.ANDROID_KEY_ALIAS }}"
+          else
+            PASS="123456"
+            ALIAS="desaysv"
+            keytool -genkey -v -keystore "$RUNNER_TEMP/release.jks" -keyalg RSA -keysize 2048 -validity 10000 -alias "$ALIAS" -storepass "$PASS" -keypass "$PASS" -dname "CN=DesaySV, OU=Auto, O=Jaecoo, L=SPb, S=SPb, C=RU"
+          fi
           {
             echo "storeFile=$RUNNER_TEMP/release.jks"
-            echo "password=$ANDROID_KEYSTORE_PASSWORD"
-            echo "keyAlias=$ANDROID_KEY_ALIAS"
+            echo "password=$PASS"
+            echo "keyAlias=$ALIAS"
           } > src-tauri/gen/android/keystore.properties
 
       - name: Build APK
-        if: env.HAS_KEYSTORE == 'true'
         run: |
           export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
           npx tauri android build --apk --target aarch64 --target armv7 --ci
 
       - name: Upload APK to release
-        if: env.HAS_KEYSTORE == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
