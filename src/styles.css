@@ -383,3 +383,19 @@ body.mobile button,
 body.mobile .drop-zone {
   -webkit-tap-highlight-color: transparent;
 }
+
+/* Яркая индикация подключения ГУ */
+.status.ok,
+button.connected-btn {
+  background-color: #16a34a !important;
+  color: #ffffff !important;
+  border-color: #15803d !important;
+  font-weight: 600;
+}
+
+.status.warn,
+button.disconnected-btn {
+  background-color: #dc2626 !important;
+  color: #ffffff !important;
+  border-color: #b91c1c !important;
+}
