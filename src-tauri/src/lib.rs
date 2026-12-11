@@ -123,6 +123,7 @@ pub fn run() {
             install_apk,
             grant_all_permissions,
             grant_all_apps_permissions,
+            start_shizuku,
             list_uninstallable_packages,
             uninstall_package,
             pick_apk_mobile
@@ -355,6 +356,30 @@ fn grant_all_apps_permissions(app: AppHandle) -> Result<Vec<Step>> {
     }
 
     log.info("=== МАССОВАЯ ВЫДАЧА ПРАВ ЗАВЕРШЕНА ===");
+    Ok(log.steps)
+}
+
+#[tauri::command(async)]
+fn start_shizuku(app: AppHandle) -> Result<Vec<Step>> {
+    let adb = transport::connect(&app)?;
+    if !is_package_installed(&adb, "moe.shizuku.privileged.api")? {
+        return Err(InstallerError::Message(
+            "Shizuku не установлен на ГУ. Сначала установите APK Shizuku.".to_string(),
+        ));
+    }
+
+    let mut log = WorkLog::new();
+    log.info("Запускаю сервер Shizuku...");
+    let output = run_adb_checked(
+        &adb,
+        [
+            "shell",
+            "sh",
+            "/sdcard/Android/data/moe.shizuku.privileged.api/start.sh",
+        ],
+    )?;
+    append_output(&mut log, output);
+    log.info("Команда запуска Shizuku выполнена. Проверьте статус в приложении на ГУ.");
     Ok(log.steps)
 }
 
@@ -649,6 +674,19 @@ let listeners = notification_listener_candidates(adb, package_name)?;
             log,
         );
     }
+    
+    if is_package_installed(adb, "moe.shizuku.privileged.api").unwrap_or(false) {
+        log.info("Запускаю сервер Shizuku для фоновой установки из RuStore");
+        run_adb_optional(
+            adb,
+            [
+                "shell",
+                "sh",
+                "/sdcard/Android/data/moe.shizuku.privileged.api/start.sh",
+            ],
+            log,
+        );
+    }
 
     verify_mock_location(adb, package_name, log)?;
     log.info(format!("Все права выданы: {package_name}"));
@@ -696,29 +734,36 @@ fn accessibility_service_candidates(adb: &AdbTarget, package_name: &str) -> Resu
 
 fn apply_vehicle_preinstall(adb: &AdbTarget, log: &mut WorkLog) {
     log.info("Включаю флаг интеграции DesaySV и глобальные настройки установки");
-    run_adb_optional(adb, ["shell", "setprop", "persist.sys.sv.isl", "true"], log);
+
+    for (prop, val) in [
+        ("persist.sys.sv.isl", "true"),
+        ("persist.sys.install.enable", "1"),
+        ("persist.sys.apk.install", "1"),
+        ("persist.sv.debug.install", "1"),
+    ] {
+        run_adb_optional(adb, ["shell", "setprop", prop, val], log);
+    }
+
+    for restriction in [
+        "no_install_apps",
+        "no_install_unknown_sources",
+        "no_install_unknown_sources_globally",
+    ] {
+        run_adb_optional(
+            adb,
+            ["shell", "pm", "set-user-restriction", restriction, "0"],
+            log,
+        );
+    }
+
     run_adb_optional(
         adb,
-        [
-            "shell",
-            "settings",
-            "put",
-            "secure",
-            "install_non_market_apps",
-            "1",
-        ],
+        ["shell", "settings", "put", "secure", "install_non_market_apps", "1"],
         log,
     );
     run_adb_optional(
         adb,
-        [
-            "shell",
-            "settings",
-            "put",
-            "global",
-            "install_non_market_apps",
-            "1",
-        ],
+        ["shell", "settings", "put", "global", "install_non_market_apps", "1"],
         log,
     );
 
