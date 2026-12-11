@@ -98,7 +98,8 @@ app.innerHTML = `
         </select>
         <button id="grantAllApp" class="primary" type="button" disabled>Выдать права выбранному</button>
         <button id="grantAllAppsBatch" class="primary" type="button" disabled>Выдать права ВСЕМ</button>
-        <button id="uninstallApp" class="danger" type="button" disabled>Удалить выбранное</button>
+        <button id="startShizuku" class="primary" type="button">Запустить Shizuku</button>
+        <button id="uninstallApp" class="danger" type="button" disabled>Удалить выбранное</button>        
       </div>
     </section>
 
@@ -112,6 +113,7 @@ app.innerHTML = `
 const checkDeviceButton = document.querySelector<HTMLButtonElement>("#checkDevice")!;
 const pickApkButton = document.querySelector<HTMLButtonElement>("#pickApk")!;
 const installNormalApkButton = document.querySelector<HTMLButtonElement>("#installNormalApk")!;
+const startShizukuButton = document.querySelector<HTMLButtonElement>("#startShizuku")!;
 const installCarApkButton = document.querySelector<HTMLButtonElement>("#installCarApk")!;
 const loadAppsButton = document.querySelector<HTMLButtonElement>("#loadApps")!;
 const grantAllAppButton = document.querySelector<HTMLButtonElement>("#grantAllApp")!;
@@ -132,6 +134,7 @@ function render() {
   loadAppsButton.disabled = busy;
   grantAllAppButton.disabled = busy || !selectedPackage;
   grantAllAppsBatchButton.disabled = busy || uninstallablePackages.length === 0;
+  startShizukuButton.disabled = busy;
   uninstallAppButton.disabled = busy || !selectedPackage;
   dropZone.classList.toggle("busy", busy);
   renderPackageOptions();
@@ -242,6 +245,14 @@ grantAllAppsBatchButton.addEventListener("click", () => {
   runBusy(async () => {
     addStep("info", `Запускаю массовую выдачу прав (${uninstallablePackages.length} приложений)...`);
     const result = await invoke<Step[]>("grant_all_apps_permissions");
+    addSteps(result);
+  });
+});
+
+startShizukuButton.addEventListener("click", () => {
+  runBusy(async () => {
+    addStep("info", "Запускаю сервер Shizuku на ГУ...");
+    const result = await invoke<Step[]>("start_shizuku");
     addSteps(result);
   });
 });
