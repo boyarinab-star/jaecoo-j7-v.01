@@ -143,6 +143,7 @@ function render() {
     selectedApkLabel ?? (isAndroid ? "Нажмите, чтобы выбрать файл в памяти телефона" : "или нажмите «Выбрать APK»");
   deviceStatus.textContent = device?.connected ? "ГУ подключено" : "ADB не подключен";
   deviceStatus.className = `status ${device?.connected ? "ok" : "warn"}`;
+  checkDeviceButton.className = device?.connected ? "connected-btn" : "disconnected-btn";
 
   const adb = device?.adb_path ?? (isAndroid ? "нет" : "не найден");
   const serial = device?.serial ?? "не определен";
