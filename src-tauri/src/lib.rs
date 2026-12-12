@@ -369,13 +369,14 @@ fn start_shizuku(app: AppHandle) -> Result<Vec<Step>> {
     }
 
     let mut log = WorkLog::new();
-    log.info("Запускаю сервер Shizuku...");
+    log.info("Ищу и запускаю сервер Shizuku...");
     let output = run_adb_checked(
         &adb,
         [
             "shell",
             "sh",
-            "/sdcard/Android/data/moe.shizuku.privileged.api/start.sh",
+            "-c",
+            "BIN=$(find /data/app -path '*moe.shizuku.privileged.api*' -name 'libshizuku.so' 2>/dev/null | head -n 1); if [ -n \"$BIN\" ]; then \"$BIN\"; else sh /sdcard/Android/data/moe.shizuku.privileged.api/start.sh; fi",
         ],
     )?;
     append_output(&mut log, output);
@@ -682,7 +683,8 @@ let listeners = notification_listener_candidates(adb, package_name)?;
             [
                 "shell",
                 "sh",
-                "/sdcard/Android/data/moe.shizuku.privileged.api/start.sh",
+                "-c",
+                "$(find /data/app -path '*moe.shizuku.privileged.api*' -name 'libshizuku.so' 2>/dev/null | head -n 1)",
             ],
             log,
         );
