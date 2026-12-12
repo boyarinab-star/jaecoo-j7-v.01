@@ -370,15 +370,13 @@ fn start_shizuku(app: AppHandle) -> Result<Vec<Step>> {
 
     let mut log = WorkLog::new();
     log.info("Ищу и запускаю сервер Shizuku...");
-    let output = run_adb_checked(
-        &adb,
-        [
-            "shell",
-            "sh",
-            "-c",
-            "BIN=$(find /data/app -path '*moe.shizuku.privileged.api*' -name 'libshizuku.so' 2>/dev/null | head -n 1); if [ -n \"$BIN\" ]; then \"$BIN\"; else sh /sdcard/Android/data/moe.shizuku.privileged.api/start.sh; fi",
-        ],
-    )?;
+       let cmd = "APK=$(pm path moe.shizuku.privileged.api | sed 's/^package://'); \
+               DIR=${APK%/*}; \
+               BIN=$(ls \"$DIR\"/lib/*/libshizuku.so 2>/dev/null); \
+               if [ -n \"$BIN\" ]; then \"$BIN\"; else sh /sdcard/Android/data/moe.shizuku.privileged.api/start.sh; fi";
+
+    let output = run_adb_checked(&adb, ["shell", "sh", "-c", cmd])?;
+
     append_output(&mut log, output);
     log.info("Команда запуска Shizuku выполнена. Проверьте статус в приложении на ГУ.");
     Ok(log.steps)
@@ -678,16 +676,11 @@ let listeners = notification_listener_candidates(adb, package_name)?;
     
     if is_package_installed(adb, "moe.shizuku.privileged.api").unwrap_or(false) {
         log.info("Запускаю сервер Shizuku для фоновой установки из RuStore");
-        run_adb_optional(
-            adb,
-            [
-                "shell",
-                "sh",
-                "-c",
-                "$(find /data/app -path '*moe.shizuku.privileged.api*' -name 'libshizuku.so' 2>/dev/null | head -n 1)",
-            ],
-            log,
-        );
+                let cmd = "APK=$(pm path moe.shizuku.privileged.api | sed 's/^package://'); \
+                   DIR=${APK%/*}; \
+                   BIN=$(ls \"$DIR\"/lib/*/libshizuku.so 2>/dev/null); \
+                   if [ -n \"$BIN\" ]; then \"$BIN\"; else sh /sdcard/Android/data/moe.shizuku.privileged.api/start.sh; fi";
+        run_adb_optional(adb, ["shell", "sh", "-c", cmd], log);
     }
 
     verify_mock_location(adb, package_name, log)?;
