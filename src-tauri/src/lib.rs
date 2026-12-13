@@ -370,18 +370,25 @@ fn start_shizuku(app: AppHandle) -> Result<Vec<Step>> {
 
     let mut log = WorkLog::new();
     log.info("Ищу и запускаю сервер Shizuku...");
-       let cmd = "APK=$(pm path moe.shizuku.privileged.api | sed 's/^package://'); \
-               DIR=${APK%/*}; \
-               BIN=$(ls \"$DIR\"/lib/*/libshizuku.so 2>/dev/null); \
-               if [ -z \"$BIN\" ] && [ -f \"$APK\" ]; then \
-                 unzip -p \"$APK\" \"lib/arm64-v8a/libshizuku.so\" > /data/local/tmp/libshizuku.so 2>/dev/null; \
-                 if [ ! -s /data/local/tmp/libshizuku.so ]; then \
+       let cmd = "rm -f /data/local/tmp/libshizuku.so; \
+               for line in $(pm path moe.shizuku.privileged.api); do \
+                 APK=${line#package:}; \
+                 DIR=${APK%/*}; \
+                 for f in \"$DIR\"/lib/*/libshizuku.so; do \
+                   [ -f \"$f\" ] && cp \"$f\" /data/local/tmp/libshizuku.so; \
+                 done; \
+                 if [ ! -s /data/local/tmp/libshizuku.so ] && [ -f \"$APK\" ]; then \
+                   unzip -p \"$APK\" \"lib/arm64-v8a/libshizuku.so\" > /data/local/tmp/libshizuku.so 2>/dev/null; \
+                 fi; \
+                 if [ ! -s /data/local/tmp/libshizuku.so ] && [ -f \"$APK\" ]; then \
                    unzip -p \"$APK\" \"lib/armeabi-v7a/libshizuku.so\" > /data/local/tmp/libshizuku.so 2>/dev/null; \
                  fi; \
-                 chmod 755 /data/local/tmp/libshizuku.so; \
-                 BIN=/data/local/tmp/libshizuku.so; \
-               fi; \
-               \"$BIN\"";
+               done; \
+               if [ -s /data/local/tmp/libshizuku.so ]; then \
+                 chmod 755 /data/local/tmp/libshizuku.so && /data/local/tmp/libshizuku.so; \
+               else \
+                 echo \"libshizuku.so not found in $(pm path moe.shizuku.privileged.api)\" >&2; exit 1; \
+               fi";
 
     let output = run_adb_checked(&adb, ["shell", "sh", "-c", cmd])?;
 
@@ -684,18 +691,25 @@ let listeners = notification_listener_candidates(adb, package_name)?;
     
     if is_package_installed(adb, "moe.shizuku.privileged.api").unwrap_or(false) {
         log.info("Запускаю сервер Shizuku для фоновой установки из RuStore");
-        let cmd = "APK=$(pm path moe.shizuku.privileged.api | sed 's/^package://'); \
-                   DIR=${APK%/*}; \
-                   BIN=$(ls \"$DIR\"/lib/*/libshizuku.so 2>/dev/null); \
-                   if [ -z \"$BIN\" ] && [ -f \"$APK\" ]; then \
-                     unzip -p \"$APK\" \"lib/arm64-v8a/libshizuku.so\" > /data/local/tmp/libshizuku.so 2>/dev/null; \
-                     if [ ! -s /data/local/tmp/libshizuku.so ]; then \
-                       unzip -p \"$APK\" \"lib/armeabi-v7a/libshizuku.so\" > /data/local/tmp/libshizuku.so 2>/dev/null; \
-                     fi; \
-                     chmod 755 /data/local/tmp/libshizuku.so; \
-                     BIN=/data/local/tmp/libshizuku.so; \
-                   fi; \
-                   \"$BIN\"";
+        let cmd = "rm -f /data/local/tmp/libshizuku.so; \
+               for line in $(pm path moe.shizuku.privileged.api); do \
+                 APK=${line#package:}; \
+                 DIR=${APK%/*}; \
+                 for f in \"$DIR\"/lib/*/libshizuku.so; do \
+                   [ -f \"$f\" ] && cp \"$f\" /data/local/tmp/libshizuku.so; \
+                 done; \
+                 if [ ! -s /data/local/tmp/libshizuku.so ] && [ -f \"$APK\" ]; then \
+                   unzip -p \"$APK\" \"lib/arm64-v8a/libshizuku.so\" > /data/local/tmp/libshizuku.so 2>/dev/null; \
+                 fi; \
+                 if [ ! -s /data/local/tmp/libshizuku.so ] && [ -f \"$APK\" ]; then \
+                   unzip -p \"$APK\" \"lib/armeabi-v7a/libshizuku.so\" > /data/local/tmp/libshizuku.so 2>/dev/null; \
+                 fi; \
+               done; \
+               if [ -s /data/local/tmp/libshizuku.so ]; then \
+                 chmod 755 /data/local/tmp/libshizuku.so && /data/local/tmp/libshizuku.so; \
+               else \
+                 echo \"libshizuku.so not found in $(pm path moe.shizuku.privileged.api)\" >&2; exit 1; \
+               fi";
         run_adb_optional(adb, ["shell", "sh", "-c", cmd], log);
     }
 
