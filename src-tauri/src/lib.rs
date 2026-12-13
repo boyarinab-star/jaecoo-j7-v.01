@@ -373,7 +373,15 @@ fn start_shizuku(app: AppHandle) -> Result<Vec<Step>> {
        let cmd = "APK=$(pm path moe.shizuku.privileged.api | sed 's/^package://'); \
                DIR=${APK%/*}; \
                BIN=$(ls \"$DIR\"/lib/*/libshizuku.so 2>/dev/null); \
-               if [ -n \"$BIN\" ]; then \"$BIN\"; else sh /sdcard/Android/data/moe.shizuku.privileged.api/start.sh; fi";
+               if [ -z \"$BIN\" ] && [ -f \"$APK\" ]; then \
+                 unzip -p \"$APK\" \"lib/arm64-v8a/libshizuku.so\" > /data/local/tmp/libshizuku.so 2>/dev/null; \
+                 if [ ! -s /data/local/tmp/libshizuku.so ]; then \
+                   unzip -p \"$APK\" \"lib/armeabi-v7a/libshizuku.so\" > /data/local/tmp/libshizuku.so 2>/dev/null; \
+                 fi; \
+                 chmod 755 /data/local/tmp/libshizuku.so; \
+                 BIN=/data/local/tmp/libshizuku.so; \
+               fi; \
+               \"$BIN\"";
 
     let output = run_adb_checked(&adb, ["shell", "sh", "-c", cmd])?;
 
@@ -676,10 +684,18 @@ let listeners = notification_listener_candidates(adb, package_name)?;
     
     if is_package_installed(adb, "moe.shizuku.privileged.api").unwrap_or(false) {
         log.info("Запускаю сервер Shizuku для фоновой установки из RuStore");
-                let cmd = "APK=$(pm path moe.shizuku.privileged.api | sed 's/^package://'); \
+        let cmd = "APK=$(pm path moe.shizuku.privileged.api | sed 's/^package://'); \
                    DIR=${APK%/*}; \
                    BIN=$(ls \"$DIR\"/lib/*/libshizuku.so 2>/dev/null); \
-                   if [ -n \"$BIN\" ]; then \"$BIN\"; else sh /sdcard/Android/data/moe.shizuku.privileged.api/start.sh; fi";
+                   if [ -z \"$BIN\" ] && [ -f \"$APK\" ]; then \
+                     unzip -p \"$APK\" \"lib/arm64-v8a/libshizuku.so\" > /data/local/tmp/libshizuku.so 2>/dev/null; \
+                     if [ ! -s /data/local/tmp/libshizuku.so ]; then \
+                       unzip -p \"$APK\" \"lib/armeabi-v7a/libshizuku.so\" > /data/local/tmp/libshizuku.so 2>/dev/null; \
+                     fi; \
+                     chmod 755 /data/local/tmp/libshizuku.so; \
+                     BIN=/data/local/tmp/libshizuku.so; \
+                   fi; \
+                   \"$BIN\"";
         run_adb_optional(adb, ["shell", "sh", "-c", cmd], log);
     }
 
