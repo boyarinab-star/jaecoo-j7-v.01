@@ -72,7 +72,7 @@ struct DeviceInfo {
     message: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, serde::Deserialize)]
 struct PickedApk {
     path: String,
     name: String,
