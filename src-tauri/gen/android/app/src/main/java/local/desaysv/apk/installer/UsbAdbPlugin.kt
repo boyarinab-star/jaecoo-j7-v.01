@@ -247,12 +247,12 @@ class UsbAdbPlugin(private val activity: Activity) : Plugin(activity) {
         null
     }
 
-    @Command
+     @Command
     fun pickApk(invoke: Invoke) {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
-            // Часть файловых провайдеров отдаёт APK как octet-stream или zip.
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
             putExtra(
                 Intent.EXTRA_MIME_TYPES,
                 arrayOf(
@@ -268,27 +268,44 @@ class UsbAdbPlugin(private val activity: Activity) : Plugin(activity) {
 
     @ActivityCallback
     fun apkPicked(invoke: Invoke, result: ActivityResult) {
-        val uri = result.data?.data
-        if (result.resultCode != Activity.RESULT_OK || uri == null) {
+        val data = result.data
+        val uris = mutableListOf<Uri>()
+        if (result.resultCode == Activity.RESULT_OK && data != null) {
+            val clipData = data.clipData
+            if (clipData != null) {
+                for (i in 0 until clipData.itemCount) {
+                    clipData.getItemAt(i).uri?.let { uris.add(it) }
+                }
+            } else {
+                data.data?.let { uris.add(it) }
+            }
+        }
+
+        if (uris.isEmpty()) {
             invoke.resolve(JSObject().apply { put("cancelled", true) })
             return
         }
-        // Копию делаем в отдельном потоке: большой APK (карты) копируется секунды.
+
         Thread({
             try {
-                invoke.resolve(copyPickedApk(uri))
+                val directory = File(activity.cacheDir, PICKED_DIR)
+                directory.mkdirs()
+                val filesArray = org.json.JSONArray()
+                for (uri in uris) {
+                    filesArray.put(copyPickedApk(uri, directory))
+                }
+                invoke.resolve(JSObject().apply {
+                    put("cancelled", false)
+                    put("files", filesArray)
+                })
             } catch (error: Throwable) {
-                Log.w(TAG, "Failed to read picked APK", error)
+                Log.w(TAG, "Failed to read picked APKs", error)
                 invoke.reject(error.message ?: error.toString())
             }
         }, "apk-copy").start()
     }
 
-    /**
-     * APK копируется во внутренний кэш: дальше с ним работает общий Rust-код как с обычным
-     * файлом — читает имя пакета из манифеста и отправляет на ГУ, как ПК-версия.
-     */
-    private fun copyPickedApk(uri: Uri): JSObject {
+    private fun copyPickedApk(uri: Uri, directory: File): JSObject {
         val resolver = activity.contentResolver
         var name = "selected.apk"
         resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
@@ -297,9 +314,6 @@ class UsbAdbPlugin(private val activity: Activity) : Plugin(activity) {
             }
         }
 
-        val directory = File(activity.cacheDir, PICKED_DIR)
-        directory.deleteRecursively()
-        directory.mkdirs()
         var fileName = name.replace(Regex("[^\\p{L}\\p{N}._ ()-]"), "_").trim().ifEmpty { "selected" }
         if (!fileName.endsWith(".apk", ignoreCase = true)) {
             fileName += ".apk"
@@ -315,13 +329,12 @@ class UsbAdbPlugin(private val activity: Activity) : Plugin(activity) {
             throw IOException("Выбранный файл не похож на APK: $name")
         }
         return JSObject().apply {
-            put("cancelled", false)
             put("path", target.absolutePath)
             put("name", name)
             put("size", target.length())
         }
     }
-
+    
     override fun load(webView: WebView) {
         // Копия APK из прошлого запуска не нужна: выбор файла в интерфейсе уже сброшен,
         // а карты и лаунчер весят сотни мегабайт.
