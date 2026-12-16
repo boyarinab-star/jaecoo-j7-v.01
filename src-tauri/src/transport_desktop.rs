@@ -77,7 +77,7 @@ pub(crate) fn localinstall_helper(app: &AppHandle) -> Result<PathBuf> {
 }
 
 /// На компьютере APK выбирается диалогом или перетаскиванием прямо из интерфейса.
-pub(crate) fn pick_apk(_app: &AppHandle) -> Result<Option<PickedApk>> {
+pub(crate) fn pick_apk(_app: &AppHandle) -> Result<Vec<PickedApk>> {
     Err(InstallerError::Message(
         "Выбор APK через Android доступен только в Android-версии".to_string(),
     ))
