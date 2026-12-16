@@ -141,7 +141,7 @@ fn check_device(app: AppHandle) -> Result<DeviceInfo> {
 
 /// Выбор APK в памяти телефона. На компьютере APK выбирается диалогом в интерфейсе.
 #[tauri::command(async)]
-fn pick_apk_mobile(app: AppHandle) -> Result<Option<PickedApk>> {
+fn pick_apk_mobile(app: AppHandle) -> Result<Vec<PickedApk>> {
     transport::pick_apk(&app)
 }
 
