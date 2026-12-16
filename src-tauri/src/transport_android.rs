@@ -67,9 +67,8 @@ struct PushRequest<'a> {
 #[serde(rename_all = "camelCase")]
 struct PickResponse {
     cancelled: bool,
-    path: Option<String>,
-    name: Option<String>,
-    size: Option<u64>,
+    #[serde(default)]
+    files: Vec<PickedApk>,
 }
 
 fn plugin_handle(app: &AppHandle) -> Result<PluginHandle<Wry>> {
@@ -150,21 +149,14 @@ pub(crate) fn localinstall_helper(app: &AppHandle) -> Result<PathBuf> {
     Ok(path)
 }
 
-pub(crate) fn pick_apk(app: &AppHandle) -> Result<Option<PickedApk>> {
+pub(crate) fn pick_apk(app: &AppHandle) -> Result<Vec<PickedApk>> {
     let response: PickResponse = plugin_handle(app)?
         .run_mobile_plugin("pickApk", ())
         .map_err(plugin_error)?;
     if response.cancelled {
-        return Ok(None);
+        return Ok(Vec::new());
     }
-    let path = response
-        .path
-        .ok_or_else(|| InstallerError::Message("Android не вернул путь к APK".to_string()))?;
-    Ok(Some(PickedApk {
-        name: response.name.unwrap_or_else(|| path.clone()),
-        size: response.size.unwrap_or_default(),
-        path,
-    }))
+    Ok(response.files)
 }
 
 /// Аналог запуска `adb -s <serial> <args>` для двух команд, которые использует установщик:
