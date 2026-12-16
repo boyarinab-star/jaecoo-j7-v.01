@@ -36,8 +36,12 @@ if (!app) {
   throw new Error("App root not found");
 }
 
-let selectedApk: string | null = null;
-let selectedApkLabel: string | null = null;
+type QueuedApk = {
+  path: string;
+  label: string;
+};
+
+let apkQueue: QueuedApk[] = [];
 let selectedPackage: string | null = null;
 let uninstallablePackages: string[] = [];
 let busy = false;
@@ -69,7 +73,8 @@ app.innerHTML = `
 
     <section class="toolbar">
       <button id="checkDevice" type="button">Проверить ГУ</button>
-      <button id="pickApk" type="button">Выбрать APK</button>
+      <button id="pickApk" type="button">${isAndroid ? "Добавить APK в очередь" : "Выбрать APK (можно несколько)"}</button>
+      <button id="clearQueue" type="button" disabled>Очистить список</button>
     </section>
 
     <section class="device-panel" id="devicePanel"></section>
@@ -77,13 +82,13 @@ app.innerHTML = `
     <section class="drop-zone" id="dropZone">
       <div class="drop-icon">APK</div>
       <div>
-        <h2>${isAndroid ? "Выберите APK" : "Перетащите APK сюда"}</h2>
+        <h2>${isAndroid ? "Очередь установки APK" : "Перетащите один или несколько APK сюда"}</h2>
         <p id="selectedApkText"></p>
       </div>
     </section>
 
     <section class="actions">
-      <button id="installNormalApk" class="primary" type="button" disabled>Установить приложение и выдать все права</button>
+      <button id="installNormalApk" class="primary" type="button" disabled>Установить и выдать все права</button>
       <button id="installCarApk" class="danger" type="button" disabled>Установить с правом управления авто (Device Owner)</button>
     </section>
 
@@ -112,6 +117,7 @@ app.innerHTML = `
 
 const checkDeviceButton = document.querySelector<HTMLButtonElement>("#checkDevice")!;
 const pickApkButton = document.querySelector<HTMLButtonElement>("#pickApk")!;
+const clearQueueButton = document.querySelector<HTMLButtonElement>("#clearQueue")!;
 const installNormalApkButton = document.querySelector<HTMLButtonElement>("#installNormalApk")!;
 const startShizukuButton = document.querySelector<HTMLButtonElement>("#startShizuku")!;
 const installCarApkButton = document.querySelector<HTMLButtonElement>("#installCarApk")!;
@@ -129,8 +135,13 @@ const devicePanel = document.querySelector<HTMLElement>("#devicePanel")!;
 function render() {
   checkDeviceButton.disabled = busy;
   pickApkButton.disabled = busy;
-  installNormalApkButton.disabled = busy || !selectedApk;
-  installCarApkButton.disabled = busy || !selectedApk;
+  clearQueueButton.disabled = busy || apkQueue.length === 0;
+  installNormalApkButton.disabled = busy || apkQueue.length === 0;
+  installCarApkButton.disabled = busy || apkQueue.length === 0;
+  installNormalApkButton.textContent =
+    apkQueue.length > 1
+      ? `Установить все (${apkQueue.length} шт.) и выдать права`
+      : "Установить приложение и выдать все права";
   loadAppsButton.disabled = busy;
   grantAllAppButton.disabled = busy || !selectedPackage;
   grantAllAppsBatchButton.disabled = busy || uninstallablePackages.length === 0;
@@ -139,8 +150,16 @@ function render() {
   dropZone.classList.toggle("busy", busy);
   renderPackageOptions();
 
-  selectedApkText.textContent =
-    selectedApkLabel ?? (isAndroid ? "Нажмите, чтобы выбрать файл в памяти телефона" : "или нажмите «Выбрать APK»");
+   if (apkQueue.length === 0) {
+    selectedApkText.textContent = isAndroid
+      ? "Нажмите «Добавить APK в очередь» (можно добавить несколько файлов подряд)"
+      : "или нажмите «Выбрать APK» (можно выделить несколько через Ctrl)";
+  } else {
+    selectedApkText.innerHTML = apkQueue
+      .map((item, idx) => `${idx + 1}. ${escapeHtml(item.label)}`)
+      .join("<br>");
+  }
+  
   deviceStatus.textContent = device?.connected ? "ГУ подключено" : "ADB не подключен";
   deviceStatus.className = `status ${device?.connected ? "ok" : "warn"}`;
   checkDeviceButton.className = device?.connected ? "connected-btn" : "disconnected-btn";
@@ -278,27 +297,46 @@ uninstallAppButton.addEventListener("click", () => {
   });
 });
 
+clearQueueButton.addEventListener("click", () => {
+  apkQueue = [];
+  addStep("info", "Очередь установки очищена");
+  render();
+});
+
 pickApkButton.addEventListener("click", () => {
   runBusy(async () => {
     if (isAndroid) {
       const picked = await invoke<PickedApk | null>("pick_apk_mobile");
       if (picked) {
-        selectedApk = picked.path;
-        selectedApkLabel = `${picked.name} (${formatSize(picked.size)})`;
-        addStep("info", `Выбран APK: ${picked.name}`);
+        if (!apkQueue.some((item) => item.path === picked.path)) {
+          apkQueue.push({
+            path: picked.path,
+            label: `${picked.name} (${formatSize(picked.size)})`,
+          });
+          addStep("info", `Добавлен в очередь (${apkQueue.length}): ${picked.name}`);
+        } else {
+          addStep("warn", `Файл уже в очереди: ${picked.name}`);
+        }
       }
       return;
     }
 
     const picked = await open({
-      multiple: false,
-      filters: [{ name: "Android APK", extensions: ["apk"] }]
+      multiple: true,
+      filters: [{ name: "Android APK", extensions: ["apk"] }],
     });
 
-    if (typeof picked === "string") {
-    selectedApk = picked;
-      selectedApkLabel = picked;
-      addStep("info", `Выбран APK: ${picked}`);
+    const files = Array.isArray(picked) ? picked : typeof picked === "string" ? [picked] : [];
+    let added = 0;
+    for (const filePath of files) {
+      if (!apkQueue.some((item) => item.path === filePath)) {
+        const shortName = filePath.split(/[/\\]/).pop() ?? filePath;
+        apkQueue.push({ path: filePath, label: shortName });
+        added++;
+      }
+    }
+    if (added > 0) {
+      addStep("info", `Добавлено APK в очередь: ${added} (всего в списке: ${apkQueue.length})`);
     }
   });
 });
@@ -315,44 +353,73 @@ installCarApkButton.addEventListener("click", () => {
 });
 
 function installSelectedApk(carManagement: boolean) {
-  if (!selectedApk) {
+  if (apkQueue.length === 0) {
     return;
   }
 
+  const queueSnapshot = [...apkQueue];
   runBusy(async () => {
     const mode = carManagement ? "с правом управления авто" : "обычного приложения";
-    addStep("info", `Начинаю установку APK в режиме: ${mode}`);
-    addStep("info", "После копирования APK ожидание ответа Android может занять до 120 секунд.");
-    const result = await invoke<InstallResult>("install_apk", {
-      apkPath: selectedApk,
-      carManagement
-    });
-    addSteps(result.steps);
-    addStep("info", `Готово: ${result.package_name}`);
+    addStep("info", `=== ПАКЕТНАЯ УСТАНОВКА: ${queueSnapshot.length} APK (режим: ${mode}) ===`);
+
+    let successCount = 0;
+    let failCount = 0;
+
+    for (let i = 0; i < queueSnapshot.length; i++) {
+      const item = queueSnapshot[i];
+      addStep("info", `[${i + 1}/${queueSnapshot.length}] Устанавливаю: ${item.label}`);
+      try {
+        const result = await invoke<InstallResult>("install_apk", {
+          apkPath: item.path,
+          carManagement,
+        });
+        addSteps(result.steps);
+        addStep("info", `[${i + 1}/${queueSnapshot.length}] Готово: ${result.package_name}`);
+        successCount++;
+        apkQueue = apkQueue.filter((q) => q.path !== item.path);
+      } catch (error) {
+        addStep("warn", `[${i + 1}/${queueSnapshot.length}] Ошибка установки ${item.label}: ${String(error)}`);
+        failCount++;
+      }
+      render();
+    }
+
+    addStep(
+      failCount === 0 ? "info" : "warn",
+      `=== ПАКЕТНАЯ УСТАНОВКА ЗАВЕРШЕНА: успешно ${successCount}, с ошибками ${failCount} ===`
+    );
     await refreshDevice();
   });
 }
 
 dropZone.addEventListener("click", () => pickApkButton.click());
 
-if (!isAndroid) getCurrentWebview().onDragDropEvent((event) => {
-  if (event.payload.type === "over") {
-    dropZone.classList.add("over");
-  } else if (event.payload.type === "drop") {
-    dropZone.classList.remove("over");
-    const apk = event.payload.paths.find((path) => path.toLowerCase().endsWith(".apk"));
-    if (apk) {
-      selectedApk = apk;
-      selectedApkLabel = apk;
-      addStep("info", `APK принят: ${apk}`);
-      render();
+if (!isAndroid) {
+  getCurrentWebview().onDragDropEvent((event) => {
+    if (event.payload.type === "over") {
+      dropZone.classList.add("over");
+    } else if (event.payload.type === "drop") {
+      dropZone.classList.remove("over");
+      const apks = event.payload.paths.filter((path) => path.toLowerCase().endsWith(".apk"));
+      if (apks.length > 0) {
+        let added = 0;
+        for (const apk of apks) {
+          if (!apkQueue.some((item) => item.path === apk)) {
+            const shortName = apk.split(/[/\\]/).pop() ?? apk;
+            apkQueue.push({ path: apk, label: shortName });
+            added++;
+          }
+        }
+        addStep("info", `Принято APK в очередь: ${added} (всего в списке: ${apkQueue.length})`);
+        render();
+      } else {
+        addStep("warn", "Перетащенные файлы не похожи на APK");
+      }
     } else {
-      addStep("warn", "Перетащенный файл не похож на APK");
+      dropZone.classList.remove("over");
     }
-  } else {
-    dropZone.classList.remove("over");
-  }
-});
+  });
+}
 
 function formatSize(bytes: number): string {
   if (bytes >= 1024 * 1024) {
