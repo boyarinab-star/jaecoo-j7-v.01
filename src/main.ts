@@ -306,17 +306,19 @@ clearQueueButton.addEventListener("click", () => {
 pickApkButton.addEventListener("click", () => {
   runBusy(async () => {
     if (isAndroid) {
-      const picked = await invoke<PickedApk | null>("pick_apk_mobile");
-      if (picked) {
+      const pickedList = await invoke<PickedApk[]>("pick_apk_mobile");
+      let added = 0;
+      for (const picked of pickedList) {
         if (!apkQueue.some((item) => item.path === picked.path)) {
           apkQueue.push({
             path: picked.path,
             label: `${picked.name} (${formatSize(picked.size)})`,
           });
-          addStep("info", `Добавлен в очередь (${apkQueue.length}): ${picked.name}`);
-        } else {
-          addStep("warn", `Файл уже в очереди: ${picked.name}`);
+          added++;
         }
+      }
+      if (added > 0) {
+        addStep("info", `Добавлено APK в очередь: ${added} (всего в списке: ${apkQueue.length})`);
       }
       return;
     }
