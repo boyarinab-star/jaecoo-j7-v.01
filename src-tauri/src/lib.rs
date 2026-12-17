@@ -391,7 +391,7 @@ fn install_and_enable_autoclicker(app: AppHandle) -> Result<Vec<Step>> {
     }
 
     let marker = format!("desaysv-autoclicker-{}", std::process::id());
-    let _ = run_adb_best_effort(&adb, ["shell", "log", "-t", "DesaySVInstaller", marker.as_str()], &mut log);
+    let _ = run_adb(&adb, ["shell", "log", "-t", "DesaySVInstaller", marker.as_str()]);
 
     log.info("Устанавливаю автокликер через PackageInstaller.Session...");
     let install_cmd = format!(
