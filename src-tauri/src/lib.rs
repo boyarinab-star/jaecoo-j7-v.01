@@ -124,6 +124,7 @@ pub fn run() {
             grant_all_permissions,
             grant_all_apps_permissions,
             start_shizuku,
+            install_and_enable_autoclicker,
             list_uninstallable_packages,
             uninstall_package,
             pick_apk_mobile
@@ -356,6 +357,83 @@ fn grant_all_apps_permissions(app: AppHandle) -> Result<Vec<Step>> {
     }
 
     log.info("=== МАССОВАЯ ВЫДАЧА ПРАВ ЗАВЕРШЕНА ===");
+    Ok(log.steps)
+}
+
+const EMBEDDED_INSTALL_HELPER: &[u8] = include_bytes!("../resources/installhelper.apk");
+
+#[tauri::command(async)]
+fn install_and_enable_autoclicker(app: AppHandle) -> Result<Vec<Step>> {
+    let adb = transport::connect(&app)?;
+    let mut log = WorkLog::new();
+
+    log.info("Подготавливаю встроенный APK автокликера...");
+    let local_apk = std::env::temp_dir().join("desaysv-installhelper.apk");
+    std::fs::write(&local_apk, EMBEDDED_INSTALL_HELPER)
+        .map_err(|e| InstallerError::Message(format!("Не удалось распаковать installhelper.apk: {e}")))?;
+
+    let remote_apk = "/data/local/tmp/desaysv-installhelper.apk";
+    let remote_helper = "/data/local/tmp/desaysv-localinstall.apk";
+    let helper = transport::localinstall_helper(&app)?;
+
+    log.info("Копирую APK автокликера и helper на ГУ...");
+    run_adb_checked(&adb, ["push", path_arg(&local_apk).as_str(), remote_apk])?;
+    run_adb_checked(&adb, ["shell", "chmod", "644", remote_apk])?;
+    run_adb_checked(&adb, ["push", path_arg(&helper).as_str(), remote_helper])?;
+    run_adb_checked(&adb, ["shell", "chmod", "644", remote_helper])?;
+
+    let pkg = "com.chery.installhelper";
+    if is_package_installed(&adb, pkg)? {
+        log.info("Удаляю предыдущую версию автокликера перед переустановкой...");
+        let _ = run_adb_checked(&adb, ["shell", "pm", "uninstall", pkg]);
+    }
+
+    log.info("Устанавливаю автокликер через PackageInstaller.Session...");
+    let install_cmd = format!(
+        "CLASSPATH={remote_helper} /system/bin/app_process /system/bin LocalInstall {remote_apk} {pkg}"
+    );
+    let inst_out = run_adb_checked(&adb, ["shell", "sh", "-c", install_cmd.as_str()])?;
+    append_output(&mut log, inst_out);
+
+    let _ = run_adb_checked(&adb, ["shell", "rm", "-f", remote_apk, remote_helper]);
+
+    if !is_package_installed(&adb, pkg)? {
+        return Err(InstallerError::Message(
+            "Пакет com.chery.installhelper не появился после установки.".to_string(),
+        ));
+    }
+    log.info("APK автокликера успешно установлен на ГУ.");
+
+    log.info("Активирую службу AccessibilityService и закрепляю в фоне...");
+    let service_component = "com.chery.installhelper/com.chery.installhelper.InstallClickService";
+    let cur_services = run_adb_checked(&adb, ["shell", "settings", "get", "secure", "enabled_accessibility_services"])
+        .map(|o| o.stdout.trim().to_string())
+        .unwrap_or_default();
+
+    let new_services = if cur_services.is_empty() || cur_services == "null" {
+        service_component.to_string()
+    } else if cur_services.contains(service_component) {
+        cur_services
+    } else {
+        format!("{cur_services}:{service_component}")
+    };
+
+    run_adb_checked(&adb, ["shell", "settings", "put", "secure", "enabled_accessibility_services", &new_services])?;
+    run_adb_checked(&adb, ["shell", "settings", "put", "secure", "accessibility_enabled", "1"])?;
+    run_adb_checked(&adb, ["shell", "cmd", "deviceidle", "whitelist", "+com.chery.installhelper"])?;
+    run_adb_checked(&adb, ["shell", "appops", "set", pkg, "RUN_IN_BACKGROUND", "allow"])?;
+    run_adb_checked(&adb, ["shell", "appops", "set", pkg, "RUN_ANY_IN_BACKGROUND", "allow"])?;
+
+    log.info("Проверяю итоговый статус службы на ГУ...");
+    let check_acc = run_adb_checked(&adb, ["shell", "settings", "get", "secure", "enabled_accessibility_services"])?;
+    let active_val = check_acc.stdout.trim();
+    if active_val.contains(service_component) {
+        log.info(format!("ПРОВЕРКА ОК: служба активна ({active_val})"));
+        log.info("ВАЖНО: перезагрузите ГУ долгим удержанием кнопки питания/громкости (10 сек), чтобы закрепить службу в памяти!");
+    } else {
+        log.warn(format!("ВНИМАНИЕ: значение enabled_accessibility_services = '{active_val}'"));
+    }
+
     Ok(log.steps)
 }
 
