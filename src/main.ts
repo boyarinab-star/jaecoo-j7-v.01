@@ -104,6 +104,7 @@ app.innerHTML = `
         <button id="grantAllApp" class="primary" type="button" disabled>Выдать права выбранному</button>
         <button id="grantAllAppsBatch" class="primary" type="button" disabled>Выдать права ВСЕМ</button>
         <button id="startShizuku" class="primary" type="button">Запустить Shizuku</button>
+        <button id="installAutoclicker" class="primary" type="button">Установить автокликер (RuStore)</button>
         <button id="uninstallApp" class="danger" type="button" disabled>Удалить выбранное</button>        
       </div>
     </section>
@@ -120,6 +121,7 @@ const pickApkButton = document.querySelector<HTMLButtonElement>("#pickApk")!;
 const clearQueueButton = document.querySelector<HTMLButtonElement>("#clearQueue")!;
 const installNormalApkButton = document.querySelector<HTMLButtonElement>("#installNormalApk")!;
 const startShizukuButton = document.querySelector<HTMLButtonElement>("#startShizuku")!;
+const installAutoclickerButton = document.querySelector<HTMLButtonElement>("#installAutoclicker")!;
 const installCarApkButton = document.querySelector<HTMLButtonElement>("#installCarApk")!;
 const loadAppsButton = document.querySelector<HTMLButtonElement>("#loadApps")!;
 const grantAllAppButton = document.querySelector<HTMLButtonElement>("#grantAllApp")!;
@@ -265,6 +267,14 @@ grantAllAppsBatchButton.addEventListener("click", () => {
   runBusy(async () => {
     addStep("info", `Запускаю массовую выдачу прав (${uninstallablePackages.length} приложений)...`);
     const result = await invoke<Step[]>("grant_all_apps_permissions");
+    addSteps(result);
+  });
+});
+
+installAutoclickerButton.addEventListener("click", () => {
+  runBusy(async () => {
+    addStep("info", "Устанавливаю и настраиваю автокликер кнопки «Установить» для RuStore...");
+    const result = await invoke<Step[]>("install_and_enable_autoclicker");
     addSteps(result);
   });
 });
