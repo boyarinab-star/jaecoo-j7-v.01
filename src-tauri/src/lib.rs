@@ -367,6 +367,8 @@ fn install_and_enable_autoclicker(app: AppHandle) -> Result<Vec<Step>> {
     let adb = transport::connect(&app)?;
     let mut log = WorkLog::new();
 
+    apply_vehicle_preinstall(&adb, &mut log);
+
     log.info("Подготавливаю встроенный APK автокликера...");
     let local_apk = std::env::temp_dir().join("desaysv-installhelper.apk");
     std::fs::write(&local_apk, EMBEDDED_INSTALL_HELPER)
@@ -388,18 +390,43 @@ fn install_and_enable_autoclicker(app: AppHandle) -> Result<Vec<Step>> {
         let _ = run_adb_checked(&adb, ["shell", "pm", "uninstall", pkg]);
     }
 
+    let marker = format!("desaysv-autoclicker-{}", std::process::id());
+    let _ = run_adb_best_effort(&adb, ["shell", "log", "-t", "DesaySVInstaller", marker.as_str()], &mut log);
+
     log.info("Устанавливаю автокликер через PackageInstaller.Session...");
     let install_cmd = format!(
-        "CLASSPATH={remote_helper} /system/bin/app_process /system/bin LocalInstall {remote_apk} {pkg}"
+        "CLASSPATH={remote_helper} /system/bin/app_process /system/bin LocalInstall {remote_apk} {}",
+        INSTALL_TIMEOUT.as_secs()
     );
-    let inst_out = run_adb_checked(&adb, ["shell", "sh", "-c", install_cmd.as_str()])?;
-    append_output(&mut log, inst_out);
+    let started = Instant::now();
+    let output = run_adb(&adb, ["shell", install_cmd.as_str()])?;
+    let failure = (!output.success || !helper_succeeded(&output.stdout)).then(|| {
+        failure_summary(
+            &output.stdout,
+            output.code,
+            INSTALL_TIMEOUT.as_secs(),
+        )
+    });
+    append_output(&mut log, output);
 
     let _ = run_adb_checked(&adb, ["shell", "rm", "-f", remote_apk, remote_helper]);
 
-    if !is_package_installed(&adb, pkg)? {
+    if let Some(reason) = failure {
+        let diagnostics = collect_install_diagnostics(&adb, &marker);
+        return Err(InstallerError::Message(format!("{reason}\n{diagnostics}")));
+    }
+
+    let installed = wait_for_installation(
+        INSTALL_TIMEOUT.saturating_sub(started.elapsed()),
+        INSTALL_POLL_INTERVAL,
+        || -> Result<Option<String>> {
+            Ok(is_package_installed(&adb, pkg)?.then(|| pkg.to_string()))
+        },
+    )?;
+
+    if installed.is_none() {
         return Err(InstallerError::Message(
-            "Пакет com.chery.installhelper не появился после установки.".to_string(),
+            "Пакет com.chery.installhelper не появился после установки (таймаут).".to_string(),
         ));
     }
     log.info("APK автокликера успешно установлен на ГУ.");
