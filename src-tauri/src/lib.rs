@@ -1,3 +1,4 @@
+use tauri::Manager;
 use serde::Serialize;
 use std::{
     ffi::OsStr,
@@ -370,7 +371,12 @@ fn install_and_enable_autoclicker(app: AppHandle) -> Result<Vec<Step>> {
     apply_vehicle_preinstall(&adb, &mut log);
 
     log.info("Подготавливаю встроенный APK автокликера...");
-    let local_apk = std::env::temp_dir().join("desaysv-installhelper.apk");
+    let cache_dir = app
+        .path()
+        .app_cache_dir()
+        .map_err(|e| InstallerError::Message(format!("Не удалось получить папку кэша: {e}")))?;
+    let _ = std::fs::create_dir_all(&cache_dir);
+    let local_apk = cache_dir.join("desaysv-installhelper.apk");
     std::fs::write(&local_apk, EMBEDDED_INSTALL_HELPER)
         .map_err(|e| InstallerError::Message(format!("Не удалось распаковать installhelper.apk: {e}")))?;
 
