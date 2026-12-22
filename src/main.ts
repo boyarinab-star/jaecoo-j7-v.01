@@ -92,25 +92,48 @@ app.innerHTML = `
       <button id="installCarApk" class="danger" type="button" disabled>Установить с правом управления авто (Device Owner)</button>
     </section>
 
-    <section class="app-manager">
+        <section class="app-manager">
       <div class="app-manager-header">
         <h2>Управление приложениями</h2>
         <button id="loadApps" type="button">Обновить список</button>
       </div>
-      <div class="app-manager-controls">
-        <select id="packageSelect" aria-label="Выбор приложения">
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        <select id="packageSelect" aria-label="Выбор приложения" style="width:100%;">
           <option value="">Список не загружен</option>
         </select>
-        <button id="grantAllApp" class="primary" type="button" disabled>Выдать права выбранному</button>
-        <button id="grantAllAppsBatch" class="primary" type="button" disabled>Выдать права ВСЕМ</button>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:10px;">
+          <button id="grantAllApp" class="primary" type="button" disabled>Выдать права выбранному</button>
+          <button id="grantAllAppsBatch" class="primary" type="button" disabled>Выдать права ВСЕМ</button>
+          <button id="uninstallApp" class="danger" type="button" disabled>Удалить выбранное</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="app-manager">
+      <div class="app-manager-header">
+        <h2>Сервисы и утилиты ГУ</h2>
+      </div>
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:10px;">
         <button id="startShizuku" class="primary" type="button">Запустить Shizuku</button>
         <button id="installAutoclicker" class="primary" type="button">Установить автокликер (RuStore)</button>
         <button id="openAndroidSettings" type="button">Настройки Android на ГУ</button>
-        <button id="uninstallApp" class="danger" type="button" disabled>Удалить выбранное</button>
-        <div style="display:flex; gap:8px; margin-top:10px; width:100%; flex-basis:100%;">
-          <input id="adbCmdInput" type="text" placeholder="ADB shell команда (например: pm list packages | grep setting)" style="flex:1; padding:8px 10px; border-radius:6px; border:1px solid #444; background:#1e1e1e; color:#fff; font-family:monospace;" />
-          <button id="runAdbCmd" class="primary" type="button">Выполнить</button>
-        </div>        
+      </div>
+    </section>
+
+    <section class="app-manager">
+      <div class="app-manager-header">
+        <h2>ADB-терминал</h2>
+      </div>
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+          <input id="adbCmdInput" type="text" placeholder="Введите shell-команду (например: pm list packages | grep setting)" style="flex:1; min-width:220px; padding:10px 12px; border-radius:10px; border:1px solid #cbd5e1; background:#ffffff; color:#0f172a; font-family:Consolas, monospace; font-size:13px;" />
+          <button id="runAdbCmd" class="primary" type="button" style="min-width:130px;">Выполнить</button>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="adb-preset" data-cmd='pm list packages | grep -iE "setting|setup|engineer"' style="font-size:12px; padding:6px 10px;">Найти настройки ГУ</button>
+          <button type="button" class="adb-preset" data-cmd="settings get secure enabled_accessibility_services" style="font-size:12px; padding:6px 10px;">Проверить автокликер</button>
+          <button type="button" class="adb-preset" data-cmd="reboot" style="font-size:12px; padding:6px 10px;">Перезагрузить ГУ</button>
+        </div>
       </div>
     </section>
 
