@@ -125,6 +125,7 @@ pub fn run() {
             grant_all_permissions,
             grant_all_apps_permissions,
             start_shizuku,
+            run_custom_adb,
             install_and_enable_autoclicker,
             open_android_settings,
             list_uninstallable_packages,
@@ -488,6 +489,32 @@ fn install_and_enable_autoclicker(app: AppHandle) -> Result<Vec<Step>> {
         log.warn(format!("ВНИМАНИЕ: значение enabled_accessibility_services = '{active_val}'"));
     }
 
+    Ok(log.steps)
+}
+
+#[tauri::command(async)]
+fn run_custom_adb(app: AppHandle, command: String) -> Result<Vec<Step>> {
+    let raw = command.trim();
+    if raw.is_empty() {
+        return Err(InstallerError::Message("Введите команду ADB.".to_string()));
+    }
+
+    let adb = transport::connect(&app)?;
+    let mut log = WorkLog::new();
+
+    // Нормализуем ввод: убираем "adb " и "shell ", если пользователь ввёл их вручную
+    let without_adb = raw.strip_prefix("adb ").map(str::trim).unwrap_or(raw);
+    let shell_cmd = without_adb.strip_prefix("shell ").map(str::trim).unwrap_or(without_adb);
+
+    log.info(format!("> adb shell {shell_cmd}"));
+    let output = run_adb(&adb, ["shell", shell_cmd])?;
+    let success = output.success;
+    let code = output.code;
+    append_output(&mut log, output);
+
+    if !success {
+        log.warn(format!("Команда завершилась с кодом: {:?}", code));
+    }
     Ok(log.steps)
 }
 
