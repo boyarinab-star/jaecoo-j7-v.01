@@ -106,7 +106,11 @@ app.innerHTML = `
         <button id="startShizuku" class="primary" type="button">Запустить Shizuku</button>
         <button id="installAutoclicker" class="primary" type="button">Установить автокликер (RuStore)</button>
         <button id="openAndroidSettings" type="button">Настройки Android на ГУ</button>
-        <button id="uninstallApp" class="danger" type="button" disabled>Удалить выбранное</button>        
+        <button id="uninstallApp" class="danger" type="button" disabled>Удалить выбранное</button>
+        <div style="display:flex; gap:8px; margin-top:10px; width:100%; flex-basis:100%;">
+          <input id="adbCmdInput" type="text" placeholder="ADB shell команда (например: pm list packages | grep setting)" style="flex:1; padding:8px 10px; border-radius:6px; border:1px solid #444; background:#1e1e1e; color:#fff; font-family:monospace;" />
+          <button id="runAdbCmd" class="primary" type="button">Выполнить</button>
+        </div>        
       </div>
     </section>
 
@@ -122,6 +126,8 @@ const pickApkButton = document.querySelector<HTMLButtonElement>("#pickApk")!;
 const clearQueueButton = document.querySelector<HTMLButtonElement>("#clearQueue")!;
 const installNormalApkButton = document.querySelector<HTMLButtonElement>("#installNormalApk")!;
 const startShizukuButton = document.querySelector<HTMLButtonElement>("#startShizuku")!;
+const adbCmdInput = document.querySelector<HTMLInputElement>("#adbCmdInput")!;
+const runAdbCmdButton = document.querySelector<HTMLButtonElement>("#runAdbCmd")!;
 const installAutoclickerButton = document.querySelector<HTMLButtonElement>("#installAutoclicker")!;
 const openAndroidSettingsButton = document.querySelector<HTMLButtonElement>("#openAndroidSettings")!;
 const installCarApkButton = document.querySelector<HTMLButtonElement>("#installCarApk")!;
@@ -287,6 +293,23 @@ installAutoclickerButton.addEventListener("click", () => {
     const result = await invoke<Step[]>("install_and_enable_autoclicker");
     addSteps(result);
   });
+});
+
+function executeCustomAdb() {
+  const command = adbCmdInput.value.trim();
+  if (!command) return;
+  runBusy(async () => {
+    const result = await invoke<Step[]>("run_custom_adb", { command });
+    addSteps(result);
+  });
+}
+
+runAdbCmdButton.addEventListener("click", executeCustomAdb);
+adbCmdInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    executeCustomAdb();
+  }
 });
 
 startShizukuButton.addEventListener("click", () => {
