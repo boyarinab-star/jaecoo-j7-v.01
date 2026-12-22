@@ -138,7 +138,13 @@ app.innerHTML = `
     </section>
 
     <section class="log-panel">
-      <div class="log-title">Журнал</div>
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px;">
+        <div class="log-title" style="margin:0;">Журнал</div>
+        <div style="display:flex; gap:8px;">
+          <button id="copyLogBtn" type="button" style="font-size:12px; padding:6px 10px;">Скопировать журнал</button>
+          <button id="clearLogBtn" type="button" style="font-size:12px; padding:6px 10px;">Очистить</button>
+        </div>
+      </div>
       <div id="log"></div>
     </section>
   </section>
@@ -333,6 +339,50 @@ adbCmdInput.addEventListener("keydown", (e) => {
     e.preventDefault();
     executeCustomAdb();
   }
+});
+
+const logContainer = document.querySelector<HTMLDivElement>("#log")!;
+const copyLogButton = document.querySelector<HTMLButtonElement>("#copyLogBtn")!;
+const clearLogButton = document.querySelector<HTMLButtonElement>("#clearLogBtn")!;
+
+async function copyTextFallback(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Переходим к резервному методу для Android WebView
+  }
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.style.position = "fixed";
+  ta.style.left = "-9999px";
+  document.body.appendChild(ta);
+  ta.focus();
+  ta.select();
+  let ok = false;
+  try {
+    ok = document.execCommand("copy");
+  } finally {
+    document.body.removeChild(ta);
+  }
+  return ok;
+}
+
+copyLogButton.addEventListener("click", async () => {
+  const text = logContainer.innerText.trim();
+  if (!text) return;
+  const copied = await copyTextFallback(text);
+  const orig = copyLogButton.textContent;
+  copyLogButton.textContent = copied ? "Скопировано!" : "Ошибка копирования";
+  setTimeout(() => {
+    copyLogButton.textContent = orig;
+  }, 1500);
+});
+
+clearLogButton.addEventListener("click", () => {
+  logContainer.innerHTML = "";
 });
 
 startShizukuButton.addEventListener("click", () => {
