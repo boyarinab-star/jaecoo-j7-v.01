@@ -116,7 +116,6 @@ app.innerHTML = `
       <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:10px;">
         <button id="startShizuku" class="primary" type="button">Запустить Shizuku</button>
         <button id="installAutoclicker" class="primary" type="button">Установить автокликер (RuStore)</button>
-        <button id="openAndroidSettings" type="button">Настройки Android на ГУ</button>
       </div>
     </section>
 
@@ -158,7 +157,6 @@ const startShizukuButton = document.querySelector<HTMLButtonElement>("#startShiz
 const adbCmdInput = document.querySelector<HTMLInputElement>("#adbCmdInput")!;
 const runAdbCmdButton = document.querySelector<HTMLButtonElement>("#runAdbCmd")!;
 const installAutoclickerButton = document.querySelector<HTMLButtonElement>("#installAutoclicker")!;
-const openAndroidSettingsButton = document.querySelector<HTMLButtonElement>("#openAndroidSettings")!;
 const installCarApkButton = document.querySelector<HTMLButtonElement>("#installCarApk")!;
 const loadAppsButton = document.querySelector<HTMLButtonElement>("#loadApps")!;
 const grantAllAppButton = document.querySelector<HTMLButtonElement>("#grantAllApp")!;
@@ -304,14 +302,6 @@ grantAllAppsBatchButton.addEventListener("click", () => {
   runBusy(async () => {
     addStep("info", `Запускаю массовую выдачу прав (${uninstallablePackages.length} приложений)...`);
     const result = await invoke<Step[]>("grant_all_apps_permissions");
-    addSteps(result);
-  });
-});
-
-openAndroidSettingsButton.addEventListener("click", () => {
-  runBusy(async () => {
-    addStep("info", "Запускаю системные настройки Android на ГУ...");
-    const result = await invoke<Step[]>("open_android_settings");
     addSteps(result);
   });
 });
