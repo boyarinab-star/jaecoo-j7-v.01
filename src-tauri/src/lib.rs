@@ -127,7 +127,6 @@ pub fn run() {
             start_shizuku,
             run_custom_adb,
             install_and_enable_autoclicker,
-            open_android_settings,
             list_uninstallable_packages,
             uninstall_package,
             pick_apk_mobile
@@ -364,26 +363,6 @@ fn grant_all_apps_permissions(app: AppHandle) -> Result<Vec<Step>> {
 }
 
 const EMBEDDED_INSTALL_HELPER: &[u8] = include_bytes!("../resources/installhelper.apk");
-
-#[tauri::command(async)]
-fn open_android_settings(app: AppHandle) -> Result<Vec<Step>> {
-    let adb = transport::connect(&app)?;
-    let mut log = WorkLog::new();
-
-    log.info("Открываю скрытые настройки Android на экране ГУ...");
-    let out = run_adb(&adb, ["shell", "am", "start", "-a", "android.settings.SETTINGS"])?;
-    if out.success && !out.stderr.contains("Error") {
-        append_output(&mut log, out);
-        log.info("Настройки Android открыты на экране магнитолы.");
-        return Ok(log.steps);
-    }
-
-    log.info("Пробую прямой запуск com.android.settings/.Settings...");
-    let fallback = run_adb_checked(&adb, ["shell", "am", "start", "-n", "com.android.settings/.Settings"])?;
-    append_output(&mut log, fallback);
-    log.info("Настройки Android открыты на экране магнитолы.");
-    Ok(log.steps)
-}
 
 #[tauri::command(async)]
 fn install_and_enable_autoclicker(app: AppHandle) -> Result<Vec<Step>> {
