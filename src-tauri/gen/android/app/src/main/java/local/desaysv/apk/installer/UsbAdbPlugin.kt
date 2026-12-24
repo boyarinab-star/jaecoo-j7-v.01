@@ -123,8 +123,12 @@ class UsbAdbPlugin(private val activity: Activity) : Plugin(activity) {
 
     /** Ошибка посреди операции оставляет поток ADB в неизвестном состоянии — переподключаемся. */
     private fun <T> withSession(block: (AdbConnection) -> T): T {
-        val connection = session?.takeIf { it.isAlive }
-            ?: throw IOException("ГУ не подключено. Нажмите «Проверить ГУ».")
+        var connection = session?.takeIf { it.isAlive }
+        if (connection == null) {
+            connectInternal()
+            connection = session?.takeIf { it.isAlive }
+                ?: throw IOException("ГУ не подключено. Нажмите «Проверить ГУ».")
+        }
         try {
             return block(connection)
         } catch (error: Throwable) {
