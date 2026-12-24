@@ -32,6 +32,7 @@ class AdbConnection private constructor(private val transport: AdbTransport) : C
 
     @Volatile
     private var closed = false
+    @Volatile private var forceLegacyShell = false
 
     @Volatile
     var isAlive = true
@@ -193,7 +194,20 @@ class AdbConnection private constructor(private val transport: AdbTransport) : C
     fun shell(command: String, timeoutMs: Long): ShellResult {
         val deadline = System.currentTimeMillis() + timeoutMs
         return if (features.contains("shell_v2")) {
-            shellV2(command, deadline)
+            if (!forceLegacyShell) {
+                try {
+                    shellV2(command, deadline)
+                } catch (error: IOException) {
+                    if (isAlive) {
+                        forceLegacyShell = true
+                        shellLegacy(command, deadline)
+                    } else {
+                        throw error
+                    }
+                }
+            } else {
+                shellLegacy(command, deadline)
+            }
         } else {
             shellLegacy(command, deadline)
         }
